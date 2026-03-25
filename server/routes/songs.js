@@ -2,11 +2,20 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const cloudinary = require('cloudinary').v2;
 const Song = require('../models/Song');
 const { protect, adminOnly } = require('../middleware/auth');
 
 const router = express.Router();
 
+// Cloudinary config
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key:    process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+
+// Local temp storage
 const uploadDir = path.join(__dirname, '../uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
@@ -17,6 +26,7 @@ const storage = multer.diskStorage({
     cb(null, unique + path.extname(file.originalname));
   },
 });
+
 const upload = multer({
   storage,
   fileFilter: (_, file, cb) => {
@@ -26,7 +36,7 @@ const upload = multer({
   limits: { fileSize: 50 * 1024 * 1024 },
 });
 
-// ALL users can see ALL songs
+// GET — all songs
 router.get('/', protect, async (req, res) => {
   try {
     const { mood } = req.query;
@@ -39,10 +49,21 @@ router.get('/', protect, async (req, res) => {
   }
 });
 
-// ADMIN ONLY
+// POST /upload — ADMIN ONLY — Cloudinary pe upload
 router.post('/upload', protect, adminOnly, upload.single('audio'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ message: 'No audio file provided' });
+
+    // Cloudinary pe upload karo
+    const result = await cloudinary.uploader.upload(req.file.path, {
+      resource_type: 'video',  // audio ke liye 'video' use hota hai Cloudinary mein
+      folder: 'moodify',
+      public_id: `song_${Date.now()}`,
+    });
+
+    // Local temp file delete karo
+    fs.unlinkSync(req.file.path);
+
     const { title, artist, duration, mood } = req.body;
     const song = await Song.create({
       user:     req.user._id,
@@ -50,17 +71,20 @@ router.post('/upload', protect, adminOnly, upload.single('audio'), async (req, r
       artist:   artist || 'Unknown Artist',
       duration: Number(duration) || 0,
       mood:     mood || null,
-      filename: req.file.filename,
+      filename: result.secure_url,  // Cloudinary URL
       mimetype: req.file.mimetype,
       size:     req.file.size,
+      isLink:   true,  // URL hai ab
     });
+
     res.status(201).json(song);
   } catch (err) {
+    console.error('Upload error:', err.message);
     res.status(500).json({ message: err.message });
   }
 });
 
-// ADMIN ONLY
+// PATCH mood — ADMIN ONLY
 router.patch('/:id/mood', protect, adminOnly, async (req, res) => {
   try {
     const song = await Song.findById(req.params.id);
@@ -73,6 +97,7 @@ router.patch('/:id/mood', protect, adminOnly, async (req, res) => {
   }
 });
 
+// PATCH like
 router.patch('/:id/like', protect, async (req, res) => {
   try {
     const song = await Song.findById(req.params.id);
@@ -85,6 +110,7 @@ router.patch('/:id/like', protect, async (req, res) => {
   }
 });
 
+// PATCH play count
 router.patch('/:id/play', protect, async (req, res) => {
   try {
     const song = await Song.findByIdAndUpdate(
@@ -98,7 +124,7 @@ router.patch('/:id/play', protect, async (req, res) => {
   }
 });
 
-// POST /api/songs/add-link — ADMIN ONLY (YouTube + Direct MP3)
+// POST add-link — ADMIN ONLY
 router.post('/add-link', protect, adminOnly, async (req, res) => {
   try {
     const { url, title, artist, mood } = req.body;
@@ -109,10 +135,9 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
     if (isYouTube) {
       const ytdlp = require('yt-dlp-exec');
       const unique = Date.now() + '-' + Math.round(Math.random() * 1e9);
-      const outputFilename = unique + '.mp3';
-      const outputPath = path.join(__dirname, '../uploads', outputFilename);
+      const tempFilename = unique + '.mp3';
+      const tempPath = path.join(__dirname, '../uploads', tempFilename);
 
-      // Pehle info lo
       let info = {};
       try {
         info = await ytdlp(url, {
@@ -124,15 +149,24 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
         console.log('Info fetch failed, continuing...');
       }
 
-      // Audio download karo
       await ytdlp(url, {
         extractAudio: true,
         audioFormat: 'mp3',
         audioQuality: '0',
-        output: outputPath,
+        output: tempPath,
         noCheckCertificates: true,
         noWarnings: true,
       });
+
+      // Cloudinary pe upload karo
+      const result = await cloudinary.uploader.upload(tempPath, {
+        resource_type: 'video',
+        folder: 'moodify',
+        public_id: `yt_${unique}`,
+      });
+
+      // Temp file delete karo
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
 
       const song = await Song.create({
         user:     req.user._id,
@@ -140,16 +174,16 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
         artist:   artist || info.uploader || 'Unknown Artist',
         duration: info.duration || 0,
         mood:     mood || null,
-        filename: outputFilename,
+        filename: result.secure_url,
         mimetype: 'audio/mpeg',
         size:     0,
-        isLink:   false,
+        isLink:   true,
       });
 
       return res.status(201).json(song);
     }
 
-    // Direct MP3 link
+    // Direct link
     const song = await Song.create({
       user:     req.user._id,
       title:    title || 'Unknown',
@@ -169,13 +203,19 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
     res.status(500).json({ message: 'Failed: ' + err.message });
   }
 });
-// ADMIN ONLY
+
+// DELETE — ADMIN ONLY
 router.delete('/:id', protect, adminOnly, async (req, res) => {
   try {
     const song = await Song.findById(req.params.id);
     if (!song) return res.status(404).json({ message: 'Song not found' });
-    const filePath = path.join(__dirname, '../uploads', song.filename);
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+
+    // Cloudinary se delete karo agar URL hai
+    if (song.isLink && song.filename.includes('cloudinary')) {
+      const publicId = song.filename.split('/').pop().split('.')[0];
+      await cloudinary.uploader.destroy(`moodify/${publicId}`, { resource_type: 'video' });
+    }
+
     await song.deleteOne();
     res.json({ message: 'Song deleted' });
   } catch (err) {
