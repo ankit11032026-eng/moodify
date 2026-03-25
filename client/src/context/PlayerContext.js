@@ -39,7 +39,10 @@ export const PlayerProvider = ({ children }) => {
     const list = songList || songs;
     if (idx < 0 || idx >= list.length) return;
     const song = list[idx];
-   audio.src = song.isLink ? song.filename : `/uploads/${song.filename}`;
+   audio.src = (song.isLink || song.filename.startsWith('http')) 
+  ? song.filename 
+  : `${process.env.REACT_APP_API_URL || 'http://localhost:5000'}/uploads/${song.filename}`;
+
     audio.play();
     setIsPlaying(true);
     setCurrentIdx(idx);
