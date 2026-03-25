@@ -158,14 +158,19 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
       }
 
       await ytdlp(url, {
-        extractAudio: true,
-        audioFormat: 'mp3',      // ✅ mp3 mein convert
-        audioQuality: '0',
-        output: tempPath + '.%(ext)s', // ✅ yt-dlp extension khud lagayega
-        noCheckCertificates: true,
-        noWarnings: true,
-        cookies: cookiesPath,
-      });
+  extractAudio: true,
+  audioFormat: 'mp3',
+  audioQuality: '0',
+  output: tempPath + '.%(ext)s',
+  noCheckCertificates: true,
+  noWarnings: true,
+  cookies: cookiesPath,
+  format: 'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best', // ✅ fallback chain
+  addHeader: [
+    'referer:youtube.com',
+    'user-agent:Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+  ],
+});
 
       // ✅ Jo bhi file bani ho usse dhundho
       const files = fs.readdirSync(uploadDir).filter(f => f.startsWith(unique));
