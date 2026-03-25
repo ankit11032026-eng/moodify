@@ -141,36 +141,42 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
       const tempPath = path.join(__dirname, '../uploads', unique);
 
       // ✅ Cookies env se file mein likhdo
-      if (process.env.YOUTUBE_COOKIES) {
-        fs.writeFileSync(cookiesPath, process.env.YOUTUBE_COOKIES);
-      }
+if (process.env.YOUTUBE_COOKIES) {
+  fs.writeFileSync(cookiesPath, process.env.YOUTUBE_COOKIES);
+}
 
-      let info = {};
-      try {
-        info = await ytdlp(url, {
-          dumpSingleJson: true,
-          noCheckCertificates: true,
-          noWarnings: true,
-          cookies: cookiesPath,
-        });
-      } catch (e) {
-        console.log('Info fetch failed, continuing...');
-      }
+let info = {};
+try {
+  info = await ytdlp(url, {
+    dumpSingleJson: true,
+    noCheckCertificates: true,
+    noWarnings: true,
+    cookies: cookiesPath,
+  });
+} catch (e) {
+  console.log('Info fetch failed, continuing...', e.message);
+}
 
-      await ytdlp(url, {
-  extractAudio: true,
-  audioFormat: 'mp3',
-  audioQuality: '0',
-  output: tempPath + '.%(ext)s',
-  noCheckCertificates: true,
-  noWarnings: true,
-  cookies: cookiesPath,
-  format: 'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best', // ✅ fallback chain
-  addHeader: [
-    'referer:youtube.com',
-    'user-agent:Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-  ],
-});
+// ✅ Main audio download wrapped in try-catch
+try {
+  await ytdlp(url, {
+    extractAudio: true,
+    audioFormat: 'mp3',
+    audioQuality: '0',
+    output: tempPath + '.%(ext)s',
+    noCheckCertificates: true,
+    noWarnings: true,
+    cookies: cookiesPath,
+    format: 'bestaudio/best', // ✅ flexible format
+    addHeader: [
+      'referer:youtube.com',
+      'user-agent:Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+    ],
+  });
+} catch (err) {
+  console.error("yt-dlp failed:", err.message);
+  return res.status(500).json({ message: "Download failed from YouTube" });
+}
 
       // ✅ Jo bhi file bani ho usse dhundho
       const files = fs.readdirSync(uploadDir).filter(f => f.startsWith(unique));
