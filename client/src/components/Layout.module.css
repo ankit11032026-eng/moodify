@@ -1,0 +1,15 @@
+.app {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: 1fr var(--player-h);
+  height: 100vh;
+  overflow: hidden;
+}
+.main {
+  grid-row: 1 / 2;
+  overflow-y: auto;
+  background: var(--bg);
+  position: relative;
+}
+.main::-webkit-scrollbar { width: 6px; }
+.main::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 4px; }

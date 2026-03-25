@@ -1,0 +1,39 @@
+.page { padding-bottom: 32px; }
+.loading { display:flex; align-items:center; justify-content:center; height:60vh; }
+
+.banner {
+  display:flex; align-items:flex-end; gap:24px;
+  padding: 32px;
+  background: linear-gradient(to bottom, var(--surface2), var(--bg));
+  min-height: 200px;
+}
+.bannerThumb {
+  width: 140px; height: 140px;
+  border-radius: 8px; background: var(--surface3);
+  display:flex; align-items:center; justify-content:center;
+  font-size: 4rem;
+  box-shadow: 0 8px 32px rgba(0,0,0,.5);
+  flex-shrink: 0;
+}
+.bannerType { font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:1.5px; color:var(--text-muted); margin-bottom:4px; }
+.bannerTitle { font-size:2.4rem; font-weight:700; letter-spacing:-0.5px; }
+.bannerMeta { font-size:0.82rem; color:var(--text-muted); margin-top:6px; }
+
+.actions { display:flex; align-items:center; gap:12px; padding: 20px 32px; }
+.playBtn {
+  display:flex; align-items:center; gap:8px;
+  background:var(--green); color:#000; border:none;
+  padding:12px 28px; border-radius:500px; font-weight:700; font-size:0.9rem;
+  transition: background 0.15s, transform 0.1s;
+}
+.playBtn:hover { background:#1ed760; transform:scale(1.02); }
+.deleteBtn {
+  background:none; border:1px solid var(--surface3);
+  color:var(--text-muted); padding:11px 20px; border-radius:500px;
+  font-size:0.85rem; font-weight:600;
+  transition: border-color 0.15s, color 0.15s;
+}
+.deleteBtn:hover { border-color:#e53935; color:#e53935; }
+
+.list { padding: 0 32px; display:flex; flex-direction:column; gap:2px; }
+.empty { padding: 48px 32px; color:var(--text-muted); text-align:center; }
