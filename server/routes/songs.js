@@ -8,6 +8,9 @@ const { protect, adminOnly } = require('../middleware/auth');
 
 const router = express.Router();
 
+// Cookies path for yt-dlp
+const cookiesPath = '/tmp/cookies.txt';
+
 // Cloudinary config
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -54,14 +57,12 @@ router.post('/upload', protect, adminOnly, upload.single('audio'), async (req, r
   try {
     if (!req.file) return res.status(400).json({ message: 'No audio file provided' });
 
-    // Cloudinary pe upload karo
     const result = await cloudinary.uploader.upload(req.file.path, {
-      resource_type: 'video',  // audio ke liye 'video' use hota hai Cloudinary mein
+      resource_type: 'video',
       folder: 'moodify',
       public_id: `song_${Date.now()}`,
     });
 
-    // Local temp file delete karo
     fs.unlinkSync(req.file.path);
 
     const { title, artist, duration, mood } = req.body;
@@ -71,10 +72,10 @@ router.post('/upload', protect, adminOnly, upload.single('audio'), async (req, r
       artist:   artist || 'Unknown Artist',
       duration: Number(duration) || 0,
       mood:     mood || null,
-      filename: result.secure_url,  // Cloudinary URL
+      filename: result.secure_url,
       mimetype: req.file.mimetype,
       size:     req.file.size,
-      isLink:   true,  // URL hai ab
+      isLink:   true,
     });
 
     res.status(201).json(song);
@@ -138,12 +139,18 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
       const tempFilename = unique + '.mp3';
       const tempPath = path.join(__dirname, '../uploads', tempFilename);
 
+      // ✅ Cookies env se file mein likhdo
+      if (process.env.YOUTUBE_COOKIES) {
+        fs.writeFileSync(cookiesPath, process.env.YOUTUBE_COOKIES);
+      }
+
       let info = {};
       try {
         info = await ytdlp(url, {
           dumpSingleJson: true,
           noCheckCertificates: true,
           noWarnings: true,
+          cookies: cookiesPath, // ✅ cookies add
         });
       } catch (e) {
         console.log('Info fetch failed, continuing...');
@@ -156,16 +163,15 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
         output: tempPath,
         noCheckCertificates: true,
         noWarnings: true,
+        cookies: cookiesPath, // ✅ cookies add
       });
 
-      // Cloudinary pe upload karo
       const result = await cloudinary.uploader.upload(tempPath, {
         resource_type: 'video',
         folder: 'moodify',
         public_id: `yt_${unique}`,
       });
 
-      // Temp file delete karo
       if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
 
       const song = await Song.create({
@@ -210,7 +216,6 @@ router.delete('/:id', protect, adminOnly, async (req, res) => {
     const song = await Song.findById(req.params.id);
     if (!song) return res.status(404).json({ message: 'Song not found' });
 
-    // Cloudinary se delete karo agar URL hai
     if (song.isLink && song.filename.includes('cloudinary')) {
       const publicId = song.filename.split('/').pop().split('.')[0];
       await cloudinary.uploader.destroy(`moodify/${publicId}`, { resource_type: 'video' });
