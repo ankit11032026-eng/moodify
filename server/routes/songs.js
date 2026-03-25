@@ -136,8 +136,9 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
     if (isYouTube) {
       const ytdlp = require('yt-dlp-exec');
       const unique = Date.now() + '-' + Math.round(Math.random() * 1e9);
-      const tempFilename = unique + '.mp3';
-      const tempPath = path.join(__dirname, '../uploads', tempFilename);
+      
+      // ✅ Extension nahi, yt-dlp khud best format choose karega
+      const tempPath = path.join(__dirname, '../uploads', unique);
 
       // ✅ Cookies env se file mein likhdo
       if (process.env.YOUTUBE_COOKIES) {
@@ -150,7 +151,7 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
           dumpSingleJson: true,
           noCheckCertificates: true,
           noWarnings: true,
-          cookies: cookiesPath, // ✅ cookies add
+          cookies: cookiesPath,
         });
       } catch (e) {
         console.log('Info fetch failed, continuing...');
@@ -158,21 +159,27 @@ router.post('/add-link', protect, adminOnly, async (req, res) => {
 
       await ytdlp(url, {
         extractAudio: true,
-        audioFormat: 'mp3',
+        audioFormat: 'mp3',      // ✅ mp3 mein convert
         audioQuality: '0',
-        output: tempPath,
+        output: tempPath + '.%(ext)s', // ✅ yt-dlp extension khud lagayega
         noCheckCertificates: true,
         noWarnings: true,
-        cookies: cookiesPath, // ✅ cookies add
+        cookies: cookiesPath,
       });
 
-      const result = await cloudinary.uploader.upload(tempPath, {
+      // ✅ Jo bhi file bani ho usse dhundho
+      const files = fs.readdirSync(uploadDir).filter(f => f.startsWith(unique));
+      if (files.length === 0) throw new Error('Downloaded file not found');
+      const actualPath = path.join(uploadDir, files[0]);
+
+      const result = await cloudinary.uploader.upload(actualPath, {
         resource_type: 'video',
         folder: 'moodify',
         public_id: `yt_${unique}`,
       });
 
-      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+      // ✅ Temp file delete
+      if (fs.existsSync(actualPath)) fs.unlinkSync(actualPath);
 
       const song = await Song.create({
         user:     req.user._id,
